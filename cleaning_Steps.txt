@@ -1,0 +1,56 @@
+
+
+# DATA CLEANING & TRANSFORMATION DOCUMENTATION NOTE
+
+**Project:** E-Commerce Electronics Data Cleaning & Feature Engineering
+
+**Source Table:** `[dbo].[ElectronicsData]`
+
+**Language:** T-SQL (Microsoft SQL Server)
+
+---
+
+## 📋 Summary of Cleaning Steps
+
+### 1. Currency Standardization & Range Resolution (`price`)
+
+* **Text Stripping:** Removed structural formatting syntax including currency characters (`$`) and thousands-separator commas (`,`).
+* **Range Normalization:** Identified rows containing valuation boundaries defined by string intervals (e.g., `"Value1 through-Value2"`). Split the boundaries using sequential `SUBSTRING` markers, calculated the mathematical midpoint average of the lower and upper bounds, and cast the output to a uniform `DECIMAL(10,2)` format.
+
+### 2. Sub-Category Statistical Imputation
+
+* **Predictive Value Assignment:** Addressed structural gaps where price inputs were omitted (`NULL`).
+* **Window Partitioning:** Rather than implementing a fixed static default (like `0`), executed a rolling window calculation using `AVG() OVER (PARTITION BY Sub_Category)` to derive individual product category means and seamlessly impute missing parameters based on group context.
+
+### 3. Granular Feedback Isolation (`rating`)
+
+* **Score Extraction:** Parsed standardized text reviews (e.g., `"Rated 4.8 out of 5 stars..."`) by indexing exactly 7 positions forward from the prefix `"Rated"` to retrieve the true floating-point evaluation score as a `DECIMAL(3,1)`. Imputed unreviewed lines with `0.0`.
+* **Volume Profiling:** Extracted total review volume by calculating the length of the string boundary between the marker terms `"based on "` and `" reviews"`. Stripped formatting artifacts and stored the product metric as an `INT`.
+
+### 4. Categorical Mapping of Promotional Variables (`discount`)
+
+* **Boolean Indicator Flag:** Standardized varying marketing text values into a binary conditional flag column (`has_discount`: `1` for active monetary promotions, `0` for baseline pricing/free shipping/date-bound announcements).
+* **Numeric Discount Parsing:** Isolated actual currency reductions from text occurrences containing both `$` and `OFF` sub-strings using nested positional string-matching.
+* **Typological Binning:** Classified raw promotional strings into discrete business categories (`Cash Discount`, `Free Shipping Promotion`, `Date-Bound Regular Price`, `Special Event Pricing`, `No Discount`).
+
+### 5. Text-Mining & Metadata Feature Engineering (`title`)
+
+* **Brand Isolation:** Captured the initial word vector of the product title field up to the first whitespace occurrence to populate a structured `brand_name` dimension column.
+* **Bulk Unit Pack-Count Extraction:** Scanned for structural trailing unit quantities (e.g., `40-count`, `3-pack`). Implemented an algorithmic right-to-left scan by combining `REVERSE(title)` and `CHARINDEX` to isolate variable digit widths directly preceding unit descriptors. Defaulted standalone product configurations to a unit value of `1`.
+
+---
+
+## 💾 Target Data Dictionary (Output Schema)
+
+| Column Name | Data Type | Source/Transformation Logic |
+| --- | --- | --- |
+| `title` | `VARCHAR` | Original text string containing product name and descriptors. |
+| `Sub_Category` | `VARCHAR` | Original category taxonomy grouping. |
+| `price` | `DECIMAL(10,2)` | Cleaned, averaged, and sub-category imputed product valuation. |
+| `brand_name` | `VARCHAR` | Parsed primary manufacturer identifier token. |
+| `pack_count` | `INT` | Quantitative inventory package unit depth (Default: 1). |
+| `has_discount` | `INT (Boolean)` | Binary operational state indicator (`1` = True, `0` = False). |
+| `discount_amount` | `DECIMAL(10,2)` | Standardized financial currency markdown reduction. |
+| `discount_type` | `VARCHAR` | Binned operational promotion classification profile. |
+| `rating_score` | `DECIMAL(3,1)` | Quantitative consumer rating expression normalized out of 5.0. |
+| `review_count` | `INT` | Total historical consumer volume metrics. |
